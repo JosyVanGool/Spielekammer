@@ -23,11 +23,17 @@ export default function App() {
   const [minPlayers, setMinPlayers] = useState('2');
   const [maxPlayers, setMaxPlayers] = useState('4');
   const [minTime, setMinTime] = useState('30');
-  const [maxTime, setMaxTime] = useState('60');
+  const [maxTime, setMaxTime] = useState('');
+  const [theme, setTheme] = useState(() => localStorage.getItem('gamechest-theme') || 'lime-cyan');
   const [categoryText, setCategoryText] = useState('');
   const [showAdd, setShowAdd] = useState(false);
   const [message, setMessage] = useState('Melde dich an oder erstelle dein Konto, um deine Sammlung zu verwalten.');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('gamechest-theme', theme);
+  }, [theme]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -114,10 +120,20 @@ export default function App() {
 
   const filtered = useMemo(() => games.filter(game => game.title.toLocaleLowerCase('de').includes(search.toLocaleLowerCase('de')) || game.categories.some(category => category.toLocaleLowerCase('de').includes(search.toLocaleLowerCase('de')))), [games, search]);
 
+  const formatRange = (min: number | null, max: number | null, suffix: string) => {
+    if (min == null && max == null) return '–';
+    if (min == null) return `bis ${max} ${suffix}`;
+    if (max == null || max === min) return `${min} ${suffix}`;
+    return `${min}–${max} ${suffix}`;
+  };
+
   return <main className="app-shell">
     <header className="topbar">
       <a className="brand" href="#top" aria-label="GAMECHEST Startseite"><span className="brand-mark"><Archive size={22}/></span><span>GAME<span className="lime">CHEST</span></span></a>
-      {session?.user ? <button className="quiet-button" onClick={() => supabase?.auth.signOut()}><LogOut size={16}/> Abmelden</button> : <span className="top-note">DEINE SPIELE. DEIN ÜBERBLICK.</span>}
+      <div className="top-actions">
+        {session?.user && <label className="theme-picker" aria-label="Farbschema auswählen"><span>Design</span><select value={theme} onChange={event => setTheme(event.target.value)}><option value="lime-cyan">Lime &amp; Cyan</option><option value="ember-violet">Orange &amp; Violett</option><option value="coral-mint">Koralle &amp; Mint</option><option value="midnight-lavender">Blau &amp; Lavendel</option><option value="light">Helle Edition</option></select></label>}
+        {session?.user ? <button className="quiet-button" onClick={() => supabase?.auth.signOut()}><LogOut size={16}/> Abmelden</button> : <span className="top-note">DEINE SPIELE. DEIN ÜBERBLICK.</span>}
+      </div>
     </header>
 
     {!supabase ? <section className="panel"><h2>Verbindung noch nicht eingerichtet</h2><p>Bitte hinterlege die Supabase-Projektadresse und den öffentlichen Schlüssel in den Hosting-Einstellungen.</p></section> : !session ? <section className="auth-layout" id="top">
@@ -136,12 +152,12 @@ export default function App() {
       <section className="toolbar"><div className="search-box"><Search size={18}/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Spiele oder Kategorien suchen …"/></div><button className="primary-button add-button" onClick={() => setShowAdd(!showAdd)}><Plus size={18}/> Neues Spiel</button></section>
       {showAdd && <section className="panel add-panel"><div className="panel-heading"><div><div className="eyebrow">DEINE SAMMLUNG ERWEITERN</div><h2>Neues Spiel hinzufügen</h2></div><button className="icon-button" onClick={() => setShowAdd(false)} aria-label="Schließen"><X size={19}/></button></div><form onSubmit={addGame}>
         <label>Spieltitel<input required value={title} onChange={event => setTitle(event.target.value)} placeholder="Zum Beispiel: Catan"/></label>
-        <div className="form-grid"><label>Spieler von<input type="number" min="1" value={minPlayers} onChange={event => setMinPlayers(event.target.value)}/></label><label>Spieler bis<input type="number" min="1" value={maxPlayers} onChange={event => setMaxPlayers(event.target.value)}/></label><label>Minuten von<input type="number" min="1" value={minTime} onChange={event => setMinTime(event.target.value)}/></label><label>Minuten bis<input type="number" min="1" value={maxTime} onChange={event => setMaxTime(event.target.value)}/></label></div>
+        <div className="form-grid"><label>Spieler von<input type="number" min="1" value={minPlayers} onChange={event => setMinPlayers(event.target.value)}/></label><label>Spieler bis<input type="number" min="1" value={maxPlayers} onChange={event => setMaxPlayers(event.target.value)}/></label><label>Minuten von<input type="number" min="1" value={minTime} onChange={event => setMinTime(event.target.value)}/></label><label>Minuten bis <span className="subtle inline-hint">optional</span><input type="number" min="1" value={maxTime} onChange={event => setMaxTime(event.target.value)} placeholder="Kein Höchstwert"/></label></div>
         <label>Kategorien <span className="subtle inline-hint">Mehrere Kategorien mit Komma trennen</span><input value={categoryText} onChange={event => setCategoryText(event.target.value)} placeholder="Unterwasser, Abenteuer, Familie …"/></label>
         <button className="primary-button" disabled={busy}><Plus size={17}/>{busy ? 'Wird gespeichert …' : 'In meine Sammlung aufnehmen'}</button>
       </form></section>}
       <section className="games-section"><div className="section-heading"><h2>Deine Spiele</h2><span>{filtered.length} {filtered.length === 1 ? 'Spiel' : 'Spiele'}</span></div>
-        {filtered.length ? <div className="game-grid">{filtered.map(game => <article className="game-card" key={game.id}><div className="game-cover"><span className="cover-die">✦</span><span className="cover-word">GAMECHEST</span></div><div className="game-info"><h3>{game.title}</h3><p>{game.min_players ?? '–'}–{game.max_players ?? '–'} Personen <span>·</span> {game.min_playtime_minutes ?? '–'}–{game.max_playtime_minutes ?? '–'} Min.</p>{game.categories.length > 0 && <div className="chips">{game.categories.map(category => <span key={category}>{category}</span>)}</div>}</div></article>)}</div> : <div className="empty-state"><div className="empty-icon"><LibraryBig size={28}/></div><h3>{search ? 'Nichts gefunden' : 'Deine Truhe ist noch leer.'}</h3><p>{search ? 'Versuche einen anderen Suchbegriff.' : 'Füge dein erstes Spiel hinzu und baue deine Sammlung auf.'}</p>{!search && <button className="primary-button" onClick={() => setShowAdd(true)}><Plus size={17}/> Erstes Spiel hinzufügen</button>}</div>}
+        {filtered.length ? <div className="game-grid">{filtered.map(game => <article className="game-card" key={game.id}><div className="game-cover"><span className="cover-die">✦</span><span className="cover-word">GAMECHEST</span></div><div className="game-info"><h3>{game.title}</h3><p>{formatRange(game.min_players, game.max_players, 'Personen')} <span>·</span> {formatRange(game.min_playtime_minutes, game.max_playtime_minutes, 'Min.')}</p>{game.categories.length > 0 && <div className="chips">{game.categories.map(category => <span key={category}>{category}</span>)}</div>}</div></article>)}</div> : <div className="empty-state"><div className="empty-icon"><LibraryBig size={28}/></div><h3>{search ? 'Nichts gefunden' : 'Deine Truhe ist noch leer.'}</h3><p>{search ? 'Versuche einen anderen Suchbegriff.' : 'Füge dein erstes Spiel hinzu und baue deine Sammlung auf.'}</p>{!search && <button className="primary-button" onClick={() => setShowAdd(true)}><Plus size={17}/> Erstes Spiel hinzufügen</button>}</div>}
       </section>
     </>}
     <div className="status-message" role="status"><CheckCircle2 size={16}/>{message}</div>
