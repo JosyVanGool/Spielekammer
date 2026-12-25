@@ -1,67 +1,150 @@
-import { useMemo, useState } from 'react';
-import { Plus, Search, LibraryBig, Sprout } from 'lucide-react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { Archive, Search, Plus, LogIn, LogOut, LibraryBig, Gamepad2, Tags, X, CheckCircle2 } from 'lucide-react';
 import { supabase } from './supabase';
 
-type Game = { id: string; title: string; min_players: number | null; max_players: number | null; min_playtime_minutes: number | null; max_playtime_minutes: number | null; categories: string[] };
-const demo: Game[] = [
-  { id: '1', title: 'Deep Regrets', min_players: 1, max_players: 5, min_playtime_minutes: 30, max_playtime_minutes: 60, categories: ['Unterwasser', 'Abenteuer', 'Horror'] },
-  { id: '2', title: 'Lumicora', min_players: 2, max_players: 4, min_playtime_minutes: 30, max_playtime_minutes: 45, categories: ['Strategie', 'Unterwasser'] },
-  { id: '3', title: 'Pacifica', min_players: 2, max_players: 2, min_playtime_minutes: 20, max_playtime_minutes: 30, categories: ['Unterwasser'] },
-];
+type Game = {
+  id: string; title: string; min_players: number | null; max_players: number | null;
+  min_playtime_minutes: number | null; max_playtime_minutes: number | null; categories: string[];
+};
+type CollectionRow = {
+  id: string; game_id: string;
+  games: Omit<Game, 'categories'> | Omit<Game, 'categories'>[] | null;
+};
+
 export default function App() {
-  const [games, setGames] = useState(demo);
+  const [session, setSession] = useState<any>(null);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [nickname, setNickname] = useState('');
+  const [register, setRegister] = useState(false);
+  const [games, setGames] = useState<Game[]>([]);
   const [search, setSearch] = useState('');
   const [title, setTitle] = useState('');
   const [minPlayers, setMinPlayers] = useState('2');
   const [maxPlayers, setMaxPlayers] = useState('4');
   const [minTime, setMinTime] = useState('30');
   const [maxTime, setMaxTime] = useState('60');
-  const [categories, setCategories] = useState('Unterwasser');
-  const [message, setMessage] = useState('Beispieldaten – noch nicht mit Supabase verbunden.');
-  const filtered = useMemo(() => games.filter(g => g.title.toLowerCase().includes(search.toLowerCase())), [games, search]);
+  const [categoryText, setCategoryText] = useState('');
+  const [showAdd, setShowAdd] = useState(false);
+  const [message, setMessage] = useState('Melde dich an oder erstelle dein Konto, um deine Sammlung zu verwalten.');
+  const [busy, setBusy] = useState(false);
 
-  async function addGame(e: React.FormEvent) {
-    e.preventDefault();
-    if (!title.trim()) return;
-    const row = {
-      title: title.trim(),
-      min_players: Number(minPlayers) || null,
-      max_players: Number(maxPlayers) || null,
-      min_playtime_minutes: Number(minTime) || null,
-      max_playtime_minutes: Number(maxTime) || null
-    };
-    if (supabase) {
-      const { data: auth } = await supabase.auth.getUser();
-      if (auth.user) {
-        const { data, error } = await supabase.from('games').insert(row).select().single();
-        if (error) { setMessage('Speichern fehlgeschlagen: ' + error.message); return; }
-        const { error: entryError } = await supabase.from('collection_entries').insert({ game_id: data.id });
-        if (entryError) { setMessage('Spieldatensatz angelegt; Sammlungseintrag fehlgeschlagen: ' + entryError.message); return; }
-        setGames(old => [{...data, categories: categories.split(',').map(x=>x.trim()).filter(Boolean)}, ...old]);
-        setMessage('Spiel wurde in Supabase gespeichert.');
-      } else {
-        setMessage('Bitte zuerst die Anmeldung ergänzen. Bis dahin zeigt die Vorschau Beispieldaten.');
-      }
-    } else {
-      setGames(old => [{ id: crypto.randomUUID(), ...row, categories: categories.split(',').map(x=>x.trim()).filter(Boolean) }, ...old]);
-      setMessage('In dieser Vorschau hinzugefügt. Für dauerhafte Speicherung Supabase verbinden.');
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => { if (session?.user) void loadCollection(); else setGames([]); }, [session]);
+
+  async function loadCollection() {
+    if (!supabase || !session?.user) return;
+    const { data, error } = await supabase.from('collection_entries')
+      .select('id,game_id,games(id,title,min_players,max_players,min_playtime_minutes,max_playtime_minutes)')
+      .eq('user_id', session.user.id).order('created_at', { ascending: false });
+    if (error) { setMessage('Deine Sammlung konnte nicht geladen werden: ' + error.message); return; }
+    const rows = (data || []) as unknown as CollectionRow[];
+    const entryIds = rows.map(row => row.id);
+    let links: { collection_entry_id: string; categories: { name: string } | { name: string }[] | null }[] = [];
+    if (entryIds.length) {
+      const result = await supabase.from('collection_entry_categories')
+        .select('collection_entry_id,categories(name)').in('collection_entry_id', entryIds);
+      if (result.error) { setMessage('Kategorien konnten nicht geladen werden: ' + result.error.message); return; }
+      links = (result.data || []) as unknown as typeof links;
     }
-    setTitle('');
+    setGames(rows.flatMap(row => {
+      const game = Array.isArray(row.games) ? row.games[0] : row.games;
+      if (!game) return [];
+      const categories = links.filter(link => link.collection_entry_id === row.id).flatMap(link => {
+        const category = Array.isArray(link.categories) ? link.categories[0] : link.categories;
+        return category?.name ? [category.name] : [];
+      });
+      return [{ ...game, categories }];
+    }));
+    setMessage('Deine Sammlung ist aktuell.');
   }
 
-  return <main className="shell">
-    <header><div className="brand"><Sprout size={22}/><span>SPIELKAMMER</span></div><span className="tag">OLIVWALD & MOOSLICHT</span></header>
-    <section className="intro"><div><p className="eyebrow">DEIN SPIELEREICH</p><h1>Meine Sammlung</h1><p className="muted">Alle Spiele an einem Ort.</p></div><div className="count"><LibraryBig/><strong>{games.length}</strong><small>Spiele in dieser Vorschau</small></div></section>
-    <label className="search"><Search size={18}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Spiel suchen …"/></label>
-    <section className="panel"><h2><Plus size={19}/> Neues Spiel hinzufügen</h2><form onSubmit={addGame}>
-      <label>Spieltitel<input required value={title} onChange={e=>setTitle(e.target.value)} placeholder="Zum Beispiel: Catan"/></label>
-      <div className="fields"><label>Mindestens Spieler<input type="number" min="1" value={minPlayers} onChange={e=>setMinPlayers(e.target.value)}/></label><label>Höchstens Spieler<input type="number" min="1" value={maxPlayers} onChange={e=>setMaxPlayers(e.target.value)}/></label></div>
-      <div className="fields"><label>Mindestens Minuten<input type="number" min="1" value={minTime} onChange={e=>setMinTime(e.target.value)}/></label><label>Höchstens Minuten<input type="number" min="1" value={maxTime} onChange={e=>setMaxTime(e.target.value)}/></label></div>
-      <label>Kategorien (vorerst kommasepariert)<input value={categories} onChange={e=>setCategories(e.target.value)} placeholder="Unterwasser, Abenteuer, …"/></label>
-      <button type="submit">Spiel hinzufügen</button>
-    </form></section>
-    <section className="games"><div className="section-title"><h2>Deine Spiele</h2><span>{filtered.length} Treffer</span></div><div className="grid">{filtered.map(g=><article className="game" key={g.id}><div className="cover">🎲</div><h3>{g.title}</h3><p>{g.min_players ?? '?'}–{g.max_players ?? '?'} Personen · {g.min_playtime_minutes ?? '?'}–{g.max_playtime_minutes ?? '?'} Min.</p><div className="chips">{g.categories.map(c=><span key={c}>{c}</span>)}</div></article>)}</div></section>
-    <p className="notice">{message}</p>
-    <footer>Ein erster Entwicklungsstand · Noch kein fertiger, veröffentlichter App-Dienst</footer>
+  async function handleAuth(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase) return;
+    setBusy(true);
+    const result = register
+      ? await supabase.auth.signUp({ email: email.trim(), password, options: { data: { nickname: nickname.trim() || undefined } } })
+      : await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    setBusy(false);
+    if (result.error) setMessage(result.error.message);
+    else if (register && !result.data.session) setMessage('Fast geschafft! Bitte bestätige deine E-Mail-Adresse über den Link in deinem Postfach.');
+    else setMessage(register ? 'Dein GAMECHEST-Konto ist angelegt.' : 'Du bist angemeldet. Willkommen zurück!');
+  }
+
+  async function addGame(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase || !session?.user || !title.trim()) return;
+    setBusy(true);
+    const minP = minPlayers ? Number(minPlayers) : null;
+    const maxP = maxPlayers ? Number(maxPlayers) : null;
+    const minT = minTime ? Number(minTime) : null;
+    const maxT = maxTime ? Number(maxTime) : null;
+    if ((minP && maxP && maxP < minP) || (minT && maxT && maxT < minT)) {
+      setBusy(false); setMessage('Bitte prüfe die Spieler- und Zeitangaben: Der Höchstwert darf nicht kleiner sein.'); return;
+    }
+    // Reuse an existing shared game record when its title matches; the collection entry stays personal.
+    const existing = await supabase.from('games').select('id').ilike('title', title.trim()).limit(1).maybeSingle();
+    let gameId = existing.data?.id;
+    if (existing.error) { setBusy(false); setMessage('Spiel konnte nicht geprüft werden: ' + existing.error.message); return; }
+    if (!gameId) {
+      const created = await supabase.from('games').insert({ title: title.trim(), min_players: minP, max_players: maxP, min_playtime_minutes: minT, max_playtime_minutes: maxT }).select('id').single();
+      if (created.error) { setBusy(false); setMessage('Spiel konnte nicht angelegt werden: ' + created.error.message); return; }
+      gameId = created.data.id;
+    }
+    const entry = await supabase.from('collection_entries').insert({ game_id: gameId, user_id: session.user.id }).select('id').single();
+    if (entry.error) { setBusy(false); setMessage(entry.error.code === '23505' ? 'Dieses Spiel ist bereits in deiner Sammlung.' : 'Sammlungseintrag fehlgeschlagen: ' + entry.error.message); return; }
+    const names = [...new Set(categoryText.split(',').map(value => value.trim()).filter(Boolean))];
+    for (const name of names) {
+      let category = await supabase.from('categories').select('id').eq('user_id', session.user.id).eq('name', name).maybeSingle();
+      if (!category.data && !category.error) category = await supabase.from('categories').insert({ name, user_id: session.user.id }).select('id').single();
+      if (category.error || !category.data) { setBusy(false); setMessage('Spiel gespeichert. Die Kategorie „' + name + '“ konnte aber nicht angelegt werden.'); await loadCollection(); return; }
+      const linked = await supabase.from('collection_entry_categories').insert({ collection_entry_id: entry.data.id, category_id: category.data.id });
+      if (linked.error) { setBusy(false); setMessage('Spiel gespeichert, aber eine Kategorie konnte nicht zugeordnet werden.'); await loadCollection(); return; }
+    }
+    setTitle(''); setCategoryText(''); setShowAdd(false); setBusy(false);
+    await loadCollection(); setMessage('Spiel wurde GAMECHEST hinzugefügt.');
+  }
+
+  const filtered = useMemo(() => games.filter(game => game.title.toLocaleLowerCase('de').includes(search.toLocaleLowerCase('de')) || game.categories.some(category => category.toLocaleLowerCase('de').includes(search.toLocaleLowerCase('de')))), [games, search]);
+
+  return <main className="app-shell">
+    <header className="topbar">
+      <a className="brand" href="#top" aria-label="GAMECHEST Startseite"><span className="brand-mark"><Archive size={22}/></span><span>GAME<span className="lime">CHEST</span></span></a>
+      {session?.user ? <button className="quiet-button" onClick={() => supabase?.auth.signOut()}><LogOut size={16}/> Abmelden</button> : <span className="top-note">DEINE SPIELE. DEIN ÜBERBLICK.</span>}
+    </header>
+
+    {!supabase ? <section className="panel"><h2>Verbindung noch nicht eingerichtet</h2><p>Bitte hinterlege die Supabase-Projektadresse und den öffentlichen Schlüssel in den Hosting-Einstellungen.</p></section> : !session ? <section className="auth-layout" id="top">
+      <div className="welcome-copy"><div className="eyebrow">WILLKOMMEN IN DEINER SPIELWELT</div><h1>Deine Sammlung.<br/><span className="lime">Gut aufgehoben.</span></h1><p>Alle deine Brettspiele an einem Ort. Übersichtlich sortiert und jederzeit griffbereit.</p><div className="feature-line"><span><LibraryBig size={17}/> Deine Sammlung</span><span><Tags size={17}/> Deine Kategorien</span></div></div>
+      <section className="panel auth-panel"><div className="panel-icon"><LogIn size={20}/></div><h2>{register ? 'Konto erstellen' : 'Schön, dass du da bist.'}</h2><p className="subtle">{register ? 'Erstelle deinen persönlichen GAMECHEST-Zugang.' : 'Melde dich an und öffne deine Spielesammlung.'}</p>
+        <form onSubmit={handleAuth}>
+          {register && <label>Dein Spitzname<input value={nickname} onChange={event => setNickname(event.target.value)} placeholder="Wie sollen dich Freunde sehen?" autoComplete="nickname"/></label>}
+          <label>E-Mail-Adresse<input type="email" required value={email} onChange={event => setEmail(event.target.value)} placeholder="name@beispiel.de" autoComplete="email"/></label>
+          <label>Passwort<input type="password" required minLength={6} value={password} onChange={event => setPassword(event.target.value)} placeholder="Mindestens 6 Zeichen" autoComplete={register ? 'new-password' : 'current-password'}/></label>
+          <button className="primary-button" disabled={busy}>{busy ? 'Einen Moment …' : register ? 'Konto erstellen' : 'Anmelden'}</button>
+          <button type="button" className="text-button" onClick={() => { setRegister(!register); setMessage(''); }}>{register ? 'Ich habe schon ein Konto' : 'Noch kein Konto? Jetzt registrieren'}</button>
+        </form>
+      </section>
+    </section> : <>
+      <section className="collection-heading"><div><div className="eyebrow">DEIN SPIELEREICH</div><h1>Meine <span className="lime">Sammlung</span></h1><p className="subtle">Schön, dass du wieder da bist, {session.user.user_metadata?.nickname || session.user.email?.split('@')[0] || 'Spieler'}.</p></div><div className="stat-card"><Gamepad2 size={22}/><strong>{games.length}</strong><span>Spiele</span></div></section>
+      <section className="toolbar"><div className="search-box"><Search size={18}/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Spiele oder Kategorien suchen …"/></div><button className="primary-button add-button" onClick={() => setShowAdd(!showAdd)}><Plus size={18}/> Neues Spiel</button></section>
+      {showAdd && <section className="panel add-panel"><div className="panel-heading"><div><div className="eyebrow">DEINE SAMMLUNG ERWEITERN</div><h2>Neues Spiel hinzufügen</h2></div><button className="icon-button" onClick={() => setShowAdd(false)} aria-label="Schließen"><X size={19}/></button></div><form onSubmit={addGame}>
+        <label>Spieltitel<input required value={title} onChange={event => setTitle(event.target.value)} placeholder="Zum Beispiel: Catan"/></label>
+        <div className="form-grid"><label>Spieler von<input type="number" min="1" value={minPlayers} onChange={event => setMinPlayers(event.target.value)}/></label><label>Spieler bis<input type="number" min="1" value={maxPlayers} onChange={event => setMaxPlayers(event.target.value)}/></label><label>Minuten von<input type="number" min="1" value={minTime} onChange={event => setMinTime(event.target.value)}/></label><label>Minuten bis<input type="number" min="1" value={maxTime} onChange={event => setMaxTime(event.target.value)}/></label></div>
+        <label>Kategorien <span className="subtle inline-hint">Mehrere Kategorien mit Komma trennen</span><input value={categoryText} onChange={event => setCategoryText(event.target.value)} placeholder="Unterwasser, Abenteuer, Familie …"/></label>
+        <button className="primary-button" disabled={busy}><Plus size={17}/>{busy ? 'Wird gespeichert …' : 'In meine Sammlung aufnehmen'}</button>
+      </form></section>}
+      <section className="games-section"><div className="section-heading"><h2>Deine Spiele</h2><span>{filtered.length} {filtered.length === 1 ? 'Spiel' : 'Spiele'}</span></div>
+        {filtered.length ? <div className="game-grid">{filtered.map(game => <article className="game-card" key={game.id}><div className="game-cover"><span className="cover-die">✦</span><span className="cover-word">GAMECHEST</span></div><div className="game-info"><h3>{game.title}</h3><p>{game.min_players ?? '–'}–{game.max_players ?? '–'} Personen <span>·</span> {game.min_playtime_minutes ?? '–'}–{game.max_playtime_minutes ?? '–'} Min.</p>{game.categories.length > 0 && <div className="chips">{game.categories.map(category => <span key={category}>{category}</span>)}</div>}</div></article>)}</div> : <div className="empty-state"><div className="empty-icon"><LibraryBig size={28}/></div><h3>{search ? 'Nichts gefunden' : 'Deine Truhe ist noch leer.'}</h3><p>{search ? 'Versuche einen anderen Suchbegriff.' : 'Füge dein erstes Spiel hinzu und baue deine Sammlung auf.'}</p>{!search && <button className="primary-button" onClick={() => setShowAdd(true)}><Plus size={17}/> Erstes Spiel hinzufügen</button>}</div>}
+      </section>
+    </>}
+    <div className="status-message" role="status"><CheckCircle2 size={16}/>{message}</div>
+    <footer><span>GAME<span className="lime">CHEST</span></span><span>DEINE SPIELE. GUT AUFGEHOBEN.</span></footer>
   </main>;
 }
