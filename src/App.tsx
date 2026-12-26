@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import ProfileHub from './ProfileHub';
-import { Archive, Search, Plus, LogIn, LogOut, LibraryBig, Gamepad2, Tags, X, CheckCircle2, ImagePlus, Pencil, Trash2, LayoutGrid, List, ArrowUpDown, UserRound } from 'lucide-react';
+import { Archive, Search, Plus, LogIn, LogOut, LibraryBig, Gamepad2, Tags, X, CheckCircle2, ImagePlus, Pencil, Trash2, LayoutGrid, List, ArrowUpDown, UserRound, Users, Heart, Sparkles, Settings, ChevronRight, House } from 'lucide-react';
 import { supabase } from './supabase';
 
 type GameType = 'base' | 'expansion' | 'series';
@@ -38,7 +38,7 @@ export default function App() {
   const [showAdd, setShowAdd] = useState(false);
   const [message, setMessage] = useState('Melde dich an oder erstelle dein Konto, um deine Sammlung zu verwalten.');
   const [busy, setBusy] = useState(false);
-  const [activeTab, setActiveTab] = useState<'collection' | 'profile'>('collection');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'collection' | 'profile'>('dashboard');
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -229,11 +229,11 @@ export default function App() {
 
   return <main className="app-shell">
     <header className="topbar">
-      <a className="brand" href="#top" aria-label="GAMECHEST Startseite"><span className="brand-mark"><Archive size={22}/></span><span>GAME<span className="lime">CHEST</span></span></a>
+      <a className="brand" href="#top" onClick={event => { if (session?.user) { event.preventDefault(); setActiveTab('dashboard'); } }} aria-label="GAMECHEST Startseite"><span className="brand-mark"><Archive size={22}/></span><span>GAME<span className="lime">CHEST</span></span></a>
       <div className="top-actions">
-        {session?.user && <nav className="main-tabs"><button type="button" className={activeTab === 'collection' ? 'active' : ''} onClick={() => setActiveTab('collection')}><LibraryBig size={15}/> Sammlung</button><button type="button" className={activeTab === 'profile' ? 'active' : ''} onClick={() => setActiveTab('profile')}><UserRound size={15}/> Profil &amp; Freunde</button></nav>}
         {session?.user && <label className="theme-picker" aria-label="Farbschema auswählen"><span>Design</span><select value={theme} onChange={event => setTheme(event.target.value)}><option value="lime-cyan">Lime &amp; Cyan</option><option value="ember-violet">Orange &amp; Violett</option><option value="coral-mint">Koralle &amp; Mint</option><option value="midnight-lavender">Blau &amp; Lavendel</option><option value="light">Helle Edition</option></select></label>}
-        {session?.user ? <button className="quiet-button" onClick={() => supabase?.auth.signOut()}><LogOut size={16}/> Abmelden</button> : <span className="top-note">DEINE SPIELE. DEIN ÜBERBLICK.</span>}
+        {session?.user && <button type="button" className="header-profile-button" onClick={() => setActiveTab('profile')} aria-label="Profil und Freunde öffnen" title="Profil & Freunde"><UserRound size={19}/></button>}
+        {session?.user ? <button className="quiet-button signout-button" onClick={() => supabase?.auth.signOut()} aria-label="Abmelden"><LogOut size={16}/><span>Abmelden</span></button> : <span className="top-note">DEINE SPIELE. DEIN ÜBERBLICK.</span>}
       </div>
     </header>
 
@@ -248,7 +248,18 @@ export default function App() {
           <button type="button" className="text-button" onClick={() => { setRegister(!register); setMessage(''); }}>{register ? 'Ich habe schon ein Konto' : 'Noch kein Konto? Jetzt registrieren'}</button>
         </form>
       </section>
-    </section> : activeTab === 'profile' ? <ProfileHub user={session.user} onMessage={setMessage}/> : <>
+    </section> : activeTab === 'profile' ? <ProfileHub user={session.user} onMessage={setMessage}/> : activeTab === 'dashboard' ? <section className="dashboard">
+      <div className="dashboard-heading"><div className="eyebrow">DEIN SPIELEREICH</div><h1>Willkommen zurück, <span className="lime">{session.user.user_metadata?.nickname || session.user.email?.split('@')[0] || 'Spieler'}</span>!</h1><p className="subtle">Was möchtest du heute machen?</p></div>
+      <button type="button" className="dashboard-main-tile" onClick={() => setActiveTab('collection')}><span className="dashboard-main-icon"><LibraryBig size={30}/></span><span className="dashboard-main-copy"><span className="eyebrow">DEIN SPIELEREICH</span><strong>Meine Sammlung</strong><span>Alle deine Spiele an einem Ort – übersichtlich und griffbereit.</span><em>Sammlung öffnen <ChevronRight size={17}/></em></span><span className="dashboard-count"><strong>{games.length}</strong><span>{games.length === 1 ? 'Spiel' : 'Spiele'}</span></span></button>
+      <div className="dashboard-grid">
+        <button type="button" className="dashboard-tile" onClick={() => setActiveTab('profile')}><span className="dashboard-tile-icon"><Users size={21}/></span><strong>Freunde &amp; Gruppen</strong><span>Deine Kontakte und gemeinsame Spielwelten.</span><ChevronRight size={16} className="tile-arrow"/></button>
+        <button type="button" className="dashboard-tile" onClick={() => setActiveTab('profile')}><span className="dashboard-tile-icon"><Heart size={21}/></span><strong>Wunschlisten</strong><span>Spiele, die du dir merken möchtest.</span><ChevronRight size={16} className="tile-arrow"/></button>
+        <button type="button" className="dashboard-tile" onClick={() => setMessage('Empfehlungen werden in einer kommenden GAMECHEST-Version ergänzt.')}><span className="dashboard-tile-icon"><Sparkles size={21}/></span><strong>Empfehlungen</strong><span>Entdecke Spiele-Tipps von Freunden.</span><ChevronRight size={16} className="tile-arrow"/></button>
+        <button type="button" className="dashboard-tile" onClick={() => setActiveTab('collection')}><span className="dashboard-tile-icon"><Tags size={21}/></span><strong>Kategorien</strong><span>Ordne deine Sammlung nach Themen.</span><ChevronRight size={16} className="tile-arrow"/></button>
+        <button type="button" className="dashboard-tile" onClick={() => setMessage('Dein Farbschema kannst du direkt oben im Design-Menü ändern. Weitere Einstellungen folgen.')}><span className="dashboard-tile-icon"><Settings size={21}/></span><strong>Einstellungen</strong><span>Gestalte GAMECHEST nach deinen Wünschen.</span><ChevronRight size={16} className="tile-arrow"/></button>
+      </div>
+    </section> : <>
+      <div className="collection-back-row"><button type="button" className="back-dashboard" onClick={() => setActiveTab('dashboard')}><House size={15}/> Zur Übersicht</button></div>
       <section className="collection-heading"><div><div className="eyebrow">DEIN SPIELEREICH</div><h1>Meine <span className="lime">Sammlung</span></h1><p className="subtle">Schön, dass du wieder da bist, {session.user.user_metadata?.nickname || session.user.email?.split('@')[0] || 'Spieler'}.</p></div><div className="stat-card"><Gamepad2 size={22}/><strong>{games.length}</strong><span>Spiele</span></div></section>
       <section className="toolbar"><div className="search-box"><Search size={18}/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Spiele oder Kategorien suchen …"/></div><button className="primary-button add-button" onClick={() => { if (showAdd) { setShowAdd(false); resetForm(); } else { resetForm(); setShowAdd(true); } }}><Plus size={18}/> Neues Spiel</button></section>
       <section className="collection-controls">
