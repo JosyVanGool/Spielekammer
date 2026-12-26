@@ -91,23 +91,12 @@ export default function App() {
     if (!title.trim()) { setMessage('Bitte gib zuerst einen Spieletitel ein.'); return; }
     setCoverBusy(true); setCoverResults([]); setMessage('Suche bei BoardGameGeek nach passenden Spielen …');
     try {
-      const response = await fetch(`https://boardgamegeek.com/xmlapi2/search?type=boardgame&query=${encodeURIComponent(title.trim())}`);
-      if (!response.ok) throw new Error(`Die Bildersuche antwortet gerade nicht (${response.status}).`);
-      const xml = new DOMParser().parseFromString(await response.text(), 'text/xml');
-      const items = Array.from(xml.querySelectorAll('item')).slice(0, 8);
-      if (!items.length) { setMessage('Keine passenden Spiele gefunden. Du kannst später ein eigenes Cover auswählen.'); setCoverBusy(false); return; }
-      const ids = items.map(item => item.getAttribute('id')).filter(Boolean) as string[];
-      const detailResponse = await fetch(`https://boardgamegeek.com/xmlapi2/thing?id=${ids.join(',')}`);
-      if (!detailResponse.ok) throw new Error('Die Cover konnten nicht geladen werden.');
-      const detailXml = new DOMParser().parseFromString(await detailResponse.text(), 'text/xml');
-      const results = Array.from(detailXml.querySelectorAll('item')).map(item => ({
-        id: item.getAttribute('id') || '',
-        name: item.querySelector('name[type="primary"]')?.getAttribute('value') || 'Unbekanntes Spiel',
-        year: item.querySelector('yearpublished')?.getAttribute('value') || '',
-        image: item.querySelector('image')?.textContent?.trim() || item.querySelector('thumbnail')?.textContent?.trim() || ''
-      })).filter(item => item.image);
+      const response = await fetch(`/api/cover-search?query=${encodeURIComponent(title.trim())}`);
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || `Die Cover-Suche antwortet gerade nicht (${response.status}).`);
+      const results = Array.isArray(payload.results) ? payload.results : [];
       setCoverResults(results);
-      setMessage(results.length ? `${results.length} passende Cover gefunden. Wähle eines aus.` : 'Treffer gefunden, aber ohne verfügbares Cover.');
+      setMessage(results.length ? `${results.length} passende Cover gefunden. Wähle eines aus.` : 'Keine passenden Cover mit Bild gefunden. Du kannst ein eigenes Cover hochladen oder eine Bildadresse einfügen.');
     } catch (error) {
       setMessage('Cover-Suche gerade nicht möglich: ' + (error instanceof Error ? error.message : 'Unbekannter Fehler') + ' Du kannst ein Bild auch über eine Bildadresse einfügen.');
     } finally { setCoverBusy(false); }
