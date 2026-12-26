@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import ProfileHub from './ProfileHub';
+import GroupsHub from './GroupsHub';
 import { Archive, Search, Plus, LogIn, LogOut, LibraryBig, Gamepad2, Tags, X, CheckCircle2, ImagePlus, Pencil, Trash2, LayoutGrid, List, ArrowUpDown, UserRound, Users, Heart, Sparkles, Settings, ChevronRight, House } from 'lucide-react';
 import { supabase } from './supabase';
 
@@ -38,7 +39,7 @@ export default function App() {
   const [showAdd, setShowAdd] = useState(false);
   const [message, setMessage] = useState('Melde dich an oder erstelle dein Konto, um deine Sammlung zu verwalten.');
   const [busy, setBusy] = useState(false);
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'collection' | 'profile'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'collection' | 'profile' | 'groups'>('dashboard');
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -248,11 +249,11 @@ export default function App() {
           <button type="button" className="text-button" onClick={() => { setRegister(!register); setMessage(''); }}>{register ? 'Ich habe schon ein Konto' : 'Noch kein Konto? Jetzt registrieren'}</button>
         </form>
       </section>
-    </section> : activeTab === 'profile' ? <ProfileHub user={session.user} onMessage={setMessage}/> : activeTab === 'dashboard' ? <section className="dashboard">
+    </section> : activeTab === 'profile' ? <ProfileHub user={session.user} onMessage={setMessage}/> : activeTab === 'groups' ? <GroupsHub user={session.user} onBack={() => setActiveTab('dashboard')} onMessage={setMessage}/> : activeTab === 'dashboard' ? <section className="dashboard">
       <div className="dashboard-heading"><div className="eyebrow">DEIN SPIELEREICH</div><h1>Willkommen zurück, <span className="lime">{session.user.user_metadata?.nickname || session.user.email?.split('@')[0] || 'Spieler'}</span>!</h1><p className="subtle">Was möchtest du heute machen?</p></div>
       <button type="button" className="dashboard-main-tile" onClick={() => setActiveTab('collection')}><span className="dashboard-main-icon"><LibraryBig size={30}/></span><span className="dashboard-main-copy"><span className="eyebrow">DEIN SPIELEREICH</span><strong>Meine Sammlung</strong><span>Alle deine Spiele an einem Ort – übersichtlich und griffbereit.</span><em>Sammlung öffnen <ChevronRight size={17}/></em></span><span className="dashboard-count"><strong>{games.length}</strong><span>{games.length === 1 ? 'Spiel' : 'Spiele'}</span></span></button>
       <div className="dashboard-grid">
-        <button type="button" className="dashboard-tile" onClick={() => setActiveTab('profile')}><span className="dashboard-tile-icon"><Users size={21}/></span><strong>Freunde &amp; Gruppen</strong><span>Deine Kontakte und gemeinsame Spielwelten.</span><ChevronRight size={16} className="tile-arrow"/></button>
+        <button type="button" className="dashboard-tile" onClick={() => setActiveTab('groups')}><span className="dashboard-tile-icon"><Users size={21}/></span><strong>Freunde &amp; Gruppen</strong><span>Deine Kontakte und gemeinsame Spielwelten.</span><ChevronRight size={16} className="tile-arrow"/></button>
         <button type="button" className="dashboard-tile" onClick={() => setActiveTab('profile')}><span className="dashboard-tile-icon"><Heart size={21}/></span><strong>Wunschlisten</strong><span>Spiele, die du dir merken möchtest.</span><ChevronRight size={16} className="tile-arrow"/></button>
         <button type="button" className="dashboard-tile" onClick={() => setMessage('Empfehlungen werden in einer kommenden GAMECHEST-Version ergänzt.')}><span className="dashboard-tile-icon"><Sparkles size={21}/></span><strong>Empfehlungen</strong><span>Entdecke Spiele-Tipps von Freunden.</span><ChevronRight size={16} className="tile-arrow"/></button>
         <button type="button" className="dashboard-tile" onClick={() => setActiveTab('collection')}><span className="dashboard-tile-icon"><Tags size={21}/></span><strong>Kategorien</strong><span>Ordne deine Sammlung nach Themen.</span><ChevronRight size={16} className="tile-arrow"/></button>
