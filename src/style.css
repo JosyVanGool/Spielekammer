@@ -27,3 +27,11 @@
 .selected-cover .text-button{width:auto;margin-left:auto}
 .game-cover img{width:100%;height:100%;object-fit:contain;background:var(--surface-2)}
 @media(max-width:480px){.cover-results{grid-template-columns:repeat(3,minmax(0,1fr))}.cover-tools-row>*{flex:1}}
+
+
+/* Auswahl der Spielart und Bearbeiten */
+.panel select{width:100%;border:1px solid var(--border-strong);border-radius:10px;background:var(--input-bg);color:var(--text);padding:12px 13px;font:inherit;outline:none}
+.panel select:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 12%,transparent)}
+.game-type-label{display:block;color:var(--accent2);font-size:10px;margin:0 0 6px}
+.edit-game-button{display:inline-flex;align-items:center;gap:6px;margin-top:12px;padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);color:var(--text-soft);font-size:11px}
+.edit-game-button:hover{border-color:var(--accent);color:var(--accent)}
