@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { Archive, Search, Plus, LogIn, LogOut, LibraryBig, Gamepad2, Tags, X, CheckCircle2, ImagePlus, Pencil } from 'lucide-react';
+import { Archive, Search, Plus, LogIn, LogOut, LibraryBig, Gamepad2, Tags, X, CheckCircle2, ImagePlus, Pencil, Trash2, LayoutGrid, List, ArrowUpDown } from 'lucide-react';
 import { supabase } from './supabase';
 
 type GameType = 'base' | 'expansion' | 'series';
@@ -19,6 +19,9 @@ export default function App() {
   const [register, setRegister] = useState(false);
   const [games, setGames] = useState<Game[]>([]);
   const [search, setSearch] = useState('');
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [sortBy, setSortBy] = useState('title-asc');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [title, setTitle] = useState('');
   const [minPlayers, setMinPlayers] = useState('2');
   const [maxPlayers, setMaxPlayers] = useState('4');
@@ -178,7 +181,42 @@ export default function App() {
     setBusy(false); setShowAdd(false); resetForm(); await loadCollection(); setMessage('Spiel wurde GAMECHEST hinzugefügt.');
   }
 
-  const filtered = useMemo(() => games.filter(game => game.title.toLocaleLowerCase('de').includes(search.toLocaleLowerCase('de')) || game.categories.some(category => category.toLocaleLowerCase('de').includes(search.toLocaleLowerCase('de')))), [games, search]);
+  const allCategories = useMemo(() => [...new Set(games.flatMap(game => game.categories))].sort((a, b) => a.localeCompare(b, 'de')), [games]);
+
+  const filtered = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase('de');
+    const result = games.filter(game => {
+      const matchesSearch = !term || game.title.toLocaleLowerCase('de').includes(term) || game.categories.some(category => category.toLocaleLowerCase('de').includes(term));
+      const matchesCategories = selectedCategories.length === 0 || selectedCategories.some(category => game.categories.includes(category));
+      return matchesSearch && matchesCategories;
+    });
+    const numberOrInfinity = (value: number | null) => value == null ? Number.POSITIVE_INFINITY : value;
+    return result.sort((a, b) => {
+      if (sortBy === 'title-desc') return b.title.localeCompare(a.title, 'de');
+      if (sortBy === 'players-asc') return numberOrInfinity(a.min_players) - numberOrInfinity(b.min_players) || a.title.localeCompare(b.title, 'de');
+      if (sortBy === 'time-asc') return numberOrInfinity(a.min_playtime_minutes) - numberOrInfinity(b.min_playtime_minutes) || a.title.localeCompare(b.title, 'de');
+      return a.title.localeCompare(b.title, 'de');
+    });
+  }, [games, search, selectedCategories, sortBy]);
+
+  function toggleCategory(category: string) {
+    setSelectedCategories(current => current.includes(category) ? current.filter(item => item !== category) : [...current, category]);
+  }
+
+  async function deleteGame(game: Game) {
+    if (!supabase || !session?.user) return;
+    const confirmed = window.confirm(`„${game.title}“ wirklich aus deiner Sammlung entfernen? Das Spiel selbst bleibt in GAMECHEST erhalten.`);
+    if (!confirmed) return;
+    setBusy(true);
+    const links = await supabase.from('collection_entry_categories').delete().eq('collection_entry_id', game.collection_entry_id).select('collection_entry_id');
+    if (links.error) { setBusy(false); setMessage('Das Spiel konnte nicht entfernt werden: ' + links.error.message); return; }
+    const removed = await supabase.from('collection_entries').delete().eq('id', game.collection_entry_id).eq('user_id', session.user.id).select('id');
+    if (removed.error) { setBusy(false); setMessage('Das Spiel konnte nicht aus deiner Sammlung entfernt werden: ' + removed.error.message); return; }
+    if (!removed.data?.length) { setBusy(false); setMessage('Der Eintrag wurde nicht gelöscht. Bitte prüfe die Supabase-Berechtigungen für collection_entries.'); return; }
+    setGames(current => current.filter(item => item.collection_entry_id !== game.collection_entry_id));
+    setBusy(false);
+    setMessage(`„${game.title}“ wurde aus deiner Sammlung entfernt. Der Spieldatensatz bleibt erhalten.`);
+  }
 
   const formatRange = (min: number | null, max: number | null, suffix: string) => {
     if (min == null && max == null) return '–';
@@ -210,6 +248,17 @@ export default function App() {
     </section> : <>
       <section className="collection-heading"><div><div className="eyebrow">DEIN SPIELEREICH</div><h1>Meine <span className="lime">Sammlung</span></h1><p className="subtle">Schön, dass du wieder da bist, {session.user.user_metadata?.nickname || session.user.email?.split('@')[0] || 'Spieler'}.</p></div><div className="stat-card"><Gamepad2 size={22}/><strong>{games.length}</strong><span>Spiele</span></div></section>
       <section className="toolbar"><div className="search-box"><Search size={18}/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Spiele oder Kategorien suchen …"/></div><button className="primary-button add-button" onClick={() => { if (showAdd) { setShowAdd(false); resetForm(); } else { resetForm(); setShowAdd(true); } }}><Plus size={18}/> Neues Spiel</button></section>
+      <section className="collection-controls">
+        <div className="filter-area">
+          <div className="control-caption"><Tags size={15}/> Kategorien filtern</div>
+          {allCategories.length ? <div className="category-filters">{allCategories.map(category => <button type="button" key={category} className={`filter-chip ${selectedCategories.includes(category) ? 'active' : ''}`} onClick={() => toggleCategory(category)}>{category}</button>)}</div> : <span className="subtle">Noch keine Kategorien vorhanden.</span>}
+          {selectedCategories.length > 0 && <button type="button" className="clear-filters" onClick={() => setSelectedCategories([])}>Filter zurücksetzen</button>}
+        </div>
+        <div className="collection-tools">
+          <label className="sort-control"><span><ArrowUpDown size={14}/> Sortieren</span><select value={sortBy} onChange={event => setSortBy(event.target.value)}><option value="title-asc">Titel (A–Z)</option><option value="title-desc">Titel (Z–A)</option><option value="players-asc">Spielerzahl</option><option value="time-asc">Spieldauer</option></select></label>
+          <div className="view-toggle" aria-label="Ansicht wählen"><button type="button" className={viewMode === 'grid' ? 'active' : ''} onClick={() => setViewMode('grid')} aria-label="Kachelansicht"><LayoutGrid size={17}/></button><button type="button" className={viewMode === 'list' ? 'active' : ''} onClick={() => setViewMode('list')} aria-label="Listenansicht"><List size={17}/></button></div>
+        </div>
+      </section>
       {showAdd && <section className="panel add-panel"><div className="panel-heading"><div><div className="eyebrow">DEINE SAMMLUNG ERWEITERN</div><h2>{editingId ? 'Spiel bearbeiten' : 'Neues Spiel hinzufügen'}</h2></div><button className="icon-button" onClick={() => { setShowAdd(false); resetForm(); }} aria-label="Schließen"><X size={19}/></button></div><form onSubmit={saveGame}>
         <label>Spieltitel<input required value={title} onChange={event => setTitle(event.target.value)} placeholder="Zum Beispiel: Catan"/></label>
         <label>Art des Spiels<select value={gameType} onChange={event => { setGameType(event.target.value as GameType); if (event.target.value !== 'expansion') setBaseGameId(''); }}><option value="base">Grundspiel</option><option value="expansion">Erweiterung</option><option value="series">Eigenständiger Teil einer Spielreihe</option></select></label>
@@ -225,7 +274,7 @@ export default function App() {
         <button className="primary-button" disabled={busy || coverBusy}><Plus size={17}/>{busy ? 'Wird gespeichert …' : editingId ? 'Änderungen speichern' : 'In meine Sammlung aufnehmen'}</button>
       </form></section>}
       <section className="games-section"><div className="section-heading"><h2>Deine Spiele</h2><span>{filtered.length} {filtered.length === 1 ? 'Spiel' : 'Spiele'}</span></div>
-        {filtered.length ? <div className="game-grid">{filtered.map(game => <article className="game-card" key={game.id}><div className="game-cover">{game.cover_url ? <img src={game.cover_url} alt={`Cover von ${game.title}`} /> : <><span className="cover-die">✦</span><span className="cover-word">GAMECHEST</span></>}</div><div className="game-info"><h3>{game.title}</h3><span className="game-type-label">{game.game_type === 'expansion' ? 'Erweiterung' : game.game_type === 'series' ? 'Eigenständiger Teil einer Reihe' : 'Grundspiel'}{game.game_type === 'expansion' && game.base_game_id ? ` · ${games.find(item => item.id === game.base_game_id)?.title || 'Grundspiel'}` : ''}</span><p>{formatRange(game.min_players, game.max_players, 'Personen')} <span>·</span> {formatRange(game.min_playtime_minutes, game.max_playtime_minutes, 'Min.')}</p>{game.categories.length > 0 && <div className="chips">{game.categories.map(category => <span key={category}>{category}</span>)}</div>}<button type="button" className="edit-game-button" onClick={() => startEdit(game)}><Pencil size={14}/> Bearbeiten</button></div></article>)}</div> : <div className="empty-state"><div className="empty-icon"><LibraryBig size={28}/></div><h3>{search ? 'Nichts gefunden' : 'Deine Truhe ist noch leer.'}</h3><p>{search ? 'Versuche einen anderen Suchbegriff.' : 'Füge dein erstes Spiel hinzu und baue deine Sammlung auf.'}</p>{!search && <button className="primary-button" onClick={() => { resetForm(); setShowAdd(true); }}><Plus size={17}/> Erstes Spiel hinzufügen</button>}</div>}
+        {filtered.length ? <div className={`game-grid ${viewMode === 'list' ? 'list-view' : ''}`}>{filtered.map(game => <article className="game-card" key={game.collection_entry_id}><div className="game-cover">{game.cover_url ? <img src={game.cover_url} alt={`Cover von ${game.title}`} /> : <><span className="cover-die">✦</span><span className="cover-word">GAMECHEST</span></>}</div><div className="game-info"><h3>{game.title}</h3><span className="game-type-label">{game.game_type === 'expansion' ? 'Erweiterung' : game.game_type === 'series' ? 'Eigenständiger Teil einer Reihe' : 'Grundspiel'}{game.game_type === 'expansion' && game.base_game_id ? ` · ${games.find(item => item.id === game.base_game_id)?.title || 'Grundspiel'}` : ''}</span><p>{formatRange(game.min_players, game.max_players, 'Personen')} <span>·</span> {formatRange(game.min_playtime_minutes, game.max_playtime_minutes, 'Min.')}</p>{game.categories.length > 0 && <div className="chips">{game.categories.map(category => <span key={category}>{category}</span>)}</div>}<div className="game-actions"><button type="button" className="edit-game-button" onClick={() => startEdit(game)}><Pencil size={14}/> Bearbeiten</button><button type="button" className="delete-game-button" onClick={() => void deleteGame(game)} disabled={busy}><Trash2 size={14}/> Entfernen</button></div></div></article>)}</div> : <div className="empty-state"><div className="empty-icon"><LibraryBig size={28}/></div><h3>{search ? 'Nichts gefunden' : 'Deine Truhe ist noch leer.'}</h3><p>{search ? 'Versuche einen anderen Suchbegriff.' : 'Füge dein erstes Spiel hinzu und baue deine Sammlung auf.'}</p>{!search && <button className="primary-button" onClick={() => { resetForm(); setShowAdd(true); }}><Plus size={17}/> Erstes Spiel hinzufügen</button>}</div>}
       </section>
     </>}
     <div className="status-message" role="status"><CheckCircle2 size={16}/>{message}</div>
