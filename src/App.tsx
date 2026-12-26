@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { Archive, Search, Plus, LogIn, LogOut, LibraryBig, Gamepad2, Tags, X, CheckCircle2, ImagePlus, Pencil, Trash2, LayoutGrid, List, ArrowUpDown } from 'lucide-react';
+import ProfileHub from './ProfileHub';
+import { Archive, Search, Plus, LogIn, LogOut, LibraryBig, Gamepad2, Tags, X, CheckCircle2, ImagePlus, Pencil, Trash2, LayoutGrid, List, ArrowUpDown, UserRound } from 'lucide-react';
 import { supabase } from './supabase';
 
 type GameType = 'base' | 'expansion' | 'series';
@@ -37,6 +38,7 @@ export default function App() {
   const [showAdd, setShowAdd] = useState(false);
   const [message, setMessage] = useState('Melde dich an oder erstelle dein Konto, um deine Sammlung zu verwalten.');
   const [busy, setBusy] = useState(false);
+  const [activeTab, setActiveTab] = useState<'collection' | 'profile'>('collection');
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -229,6 +231,7 @@ export default function App() {
     <header className="topbar">
       <a className="brand" href="#top" aria-label="GAMECHEST Startseite"><span className="brand-mark"><Archive size={22}/></span><span>GAME<span className="lime">CHEST</span></span></a>
       <div className="top-actions">
+        {session?.user && <nav className="main-tabs"><button type="button" className={activeTab === 'collection' ? 'active' : ''} onClick={() => setActiveTab('collection')}><LibraryBig size={15}/> Sammlung</button><button type="button" className={activeTab === 'profile' ? 'active' : ''} onClick={() => setActiveTab('profile')}><UserRound size={15}/> Profil &amp; Freunde</button></nav>}
         {session?.user && <label className="theme-picker" aria-label="Farbschema auswählen"><span>Design</span><select value={theme} onChange={event => setTheme(event.target.value)}><option value="lime-cyan">Lime &amp; Cyan</option><option value="ember-violet">Orange &amp; Violett</option><option value="coral-mint">Koralle &amp; Mint</option><option value="midnight-lavender">Blau &amp; Lavendel</option><option value="light">Helle Edition</option></select></label>}
         {session?.user ? <button className="quiet-button" onClick={() => supabase?.auth.signOut()}><LogOut size={16}/> Abmelden</button> : <span className="top-note">DEINE SPIELE. DEIN ÜBERBLICK.</span>}
       </div>
@@ -245,7 +248,7 @@ export default function App() {
           <button type="button" className="text-button" onClick={() => { setRegister(!register); setMessage(''); }}>{register ? 'Ich habe schon ein Konto' : 'Noch kein Konto? Jetzt registrieren'}</button>
         </form>
       </section>
-    </section> : <>
+    </section> : activeTab === 'profile' ? <ProfileHub user={session.user} onMessage={setMessage}/> : <>
       <section className="collection-heading"><div><div className="eyebrow">DEIN SPIELEREICH</div><h1>Meine <span className="lime">Sammlung</span></h1><p className="subtle">Schön, dass du wieder da bist, {session.user.user_metadata?.nickname || session.user.email?.split('@')[0] || 'Spieler'}.</p></div><div className="stat-card"><Gamepad2 size={22}/><strong>{games.length}</strong><span>Spiele</span></div></section>
       <section className="toolbar"><div className="search-box"><Search size={18}/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Spiele oder Kategorien suchen …"/></div><button className="primary-button add-button" onClick={() => { if (showAdd) { setShowAdd(false); resetForm(); } else { resetForm(); setShowAdd(true); } }}><Plus size={18}/> Neues Spiel</button></section>
       <section className="collection-controls">
